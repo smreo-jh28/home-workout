@@ -106,6 +106,7 @@
   .dots i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); }
   .dots i.on { background: var(--teal); border-color: var(--teal); }
   .upd { border-color: var(--teal); }
+  .stat.total { margin: 12px 0 4px; }
   .cl { margin: 8px 0 0; padding-left: 18px; color: var(--sub); font-size: 14px; line-height: 1.6; }
 </style>
 </head>
@@ -115,8 +116,12 @@
 'use strict';
 
 /* ───────── 버전과 변경 내역 (업데이트할 때마다 맨 위에 추가) ───────── */
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const CHANGELOG = [
+  { v: '1.2.0', date: '2026-12-17', items: [
+    '운동한 날과 완료 횟수를 달이 바뀌어도 계속 쌓아서 보여줘요',
+    '한 달이 끝나면 다음 달 강도를 낮추기·유지·높이기 중에 고를 수 있어요',
+  ] },
   { v: '1.1.0', date: '2026-12-16', items: [
     '앱 버전과 변경 내역을 내 정보 화면에서 볼 수 있어요',
     '체중 기록 화면과 체중·운동 그래프를 추가했어요 (잰 날만 기록)',
@@ -170,7 +175,7 @@ const POOLS = {
 
 // 주차별 규칙 (설계서의 표)
 const WEEKS = [
-  { name: '적응기', n: 4, rounds: 1, reps: 8,  hold: 20, rest: 40, lv: 1 },
+  { name: '적응기', first: true, n: 4, rounds: 1, reps: 8,  hold: 20, rest: 40, lv: 1 },
   { name: '기초',   n: 5, rounds: 2, reps: 10, hold: 25, rest: 35, lv: 2 },
   { name: '강화',   n: 6, rounds: 2, reps: 12, hold: 30, rest: 30, lv: 3 },
   { name: '완성',   n: 6, rounds: 3, reps: 15, hold: 40, rest: 25, lv: 3 },
@@ -223,12 +228,22 @@ function typeSeq(goal) { return goal === 'lose' ? ['A', 'C', 'B', 'C'] : goal ==
 const allLogs = () => store.get('logs', []);
 const monthLogs = (plan = store.get('plan')) => allLogs().filter(l => l.month === plan.month);
 const monthDone = plan => plan.week >= 4;
+
+/* 강도: 첫 달은 주차마다 올라가고, 다음 달부터는 고른 강도로 한 달 동안 유지
+   intensity 0 = 4주차(완성) 수준, -1/-2/-3 = 강화/기초/적응기, +1부터는 완성보다 더 세게 */
+const INTENSITY_MIN = -3, INTENSITY_MAX = 5;
+function levelAt(intensity) {
+  if (intensity <= 0) return WEEKS[3 + Math.max(intensity, INTENSITY_MIN)];
+  const W = WEEKS[3];
+  return { ...W, name: `완성+${intensity}`, reps: W.reps + 3 * intensity, hold: W.hold + 10 * intensity, rest: Math.max(15, W.rest - 3 * intensity) };
+}
+function levelOf(plan, week) { return plan.month > 1 ? levelAt(plan.intensity ?? 0) : WEEKS[week]; }
 const workoutDays = logs => new Set(logs.map(l => l.date)).size;
 
 function nextSession(plan) {
   const logs = monthLogs(plan), seq = typeSeq(plan.goal);
   const type = seq[logs.length % seq.length];
-  return { week: plan.week, level: plan.month > 1 ? 3 : plan.week, type, k: logs.filter(l => l.type === type).length, no: plan.idx + 1 };
+  return { week: plan.week, level: levelOf(plan, plan.week), type, k: logs.filter(l => l.type === type).length, no: plan.idx + 1 };
 }
 function completeSession(rec) {
   const plan = store.get('plan'), logs = allLogs();
@@ -268,8 +283,8 @@ function estSecs(steps) {
 }
 
 // 하루치 운동 순서 만들기
-function buildSession(week, type, k) {
-  const W = WEEKS[week];
+function buildSession(W, type, k) {
+  const week = W.first ? 0 : 1;
   const pool = POOLS[type].filter(id => EX[id].lv <= W.lv);
   const nMain = week === 0 ? 2 : W.n;
   const startAt = (k * 2) % pool.length;
@@ -392,7 +407,7 @@ function bindChart() {
 /* 1. 내 정보 입력 */
 function setup() {
   const p = store.get('profile') || {};
-  draft = { nextMonth: draft.nextMonth, sex: p.sex || '', age: p.age || '', height: p.height || '', weight: draft.nextMonth ? '' : (p.weight || '') };
+  draft = { nextMonth: draft.nextMonth, intensity: draft.intensity, sex: p.sex || '', age: p.age || '', height: p.height || '', weight: draft.nextMonth ? '' : (p.weight || '') };
   app.innerHTML = `
     <h1>${draft.nextMonth ? '다음 달 준비' : '나만의 홈트'}</h1>
     <p class="sub">${draft.nextMonth ? '지금 몸무게를 다시 재서 넣어주세요.' : '기구 없이 집에서 하는 하루 30분 이하 맨몸운동. 먼저 내 정보를 알려주세요.'}</p>
@@ -487,7 +502,7 @@ function freq() {
   app.querySelector('#make').onclick = () => {
     const month = draft.nextMonth ? (old?.month || 1) + 1 : 1;
     if (!draft.nextMonth) store.set('logs', []);
-    store.set('plan', { target: draft.target, goal: draft.goal, freq: draft.freq, start: todayKey(), month, week: 0, idx: 0 });
+    store.set('plan', { target: draft.target, goal: draft.goal, freq: draft.freq, start: todayKey(), month, week: 0, idx: 0, intensity: draft.nextMonth ? (draft.intensity ?? 0) : 0 });
     store.set('seen', APP_VERSION);
     draft = {}; go('home');
   };
@@ -505,12 +520,19 @@ function home() {
   }
   let top;
   if (monthDone(plan)) {
-    top = `<div class="card"><div class="phase">한 달 프로그램 완료</div><h2 style="margin-top:6px">수고하셨어요! ${workoutDays(logs)}일 동안 ${logs.length}회 운동</h2>
-      <p class="sub">몸무게를 다시 재고 다음 달을 시작하세요. 4주차 수준에서 이어가요.</p>
+    const cur = plan.month > 1 ? (plan.intensity ?? 0) : 0;
+    const opts = [['down', '낮추기', Math.max(INTENSITY_MIN, cur - 1)], ['keep', '유지', cur], ['up', '높이기', Math.min(INTENSITY_MAX, cur + 1)]];
+    draft.pick = draft.pick || 'keep';
+    const desc = x => { const L = levelAt(x); return `${L.name} · ${L.reps}회 · 버티기 ${L.hold}초 · 휴식 ${L.rest}초`; };
+    top = `<div class="card"><div class="phase">${plan.month}번째 달 완료</div><h2 style="margin-top:6px">수고하셨어요! 이번 달 ${workoutDays(logs)}일 동안 ${logs.length}회 운동</h2>
+      <label>다음 달 운동 강도</label>
+      <div class="seg">${opts.map(([k, n]) => `<button class="opt" data-pick="${k}">${n}</button>`).join('')}</div>
+      <p class="sub" id="pickDesc"></p>
       <button class="btn" id="nextMonth">다음 달 시작</button></div>`;
+    draft.opts = opts; draft.desc = desc;
   } else {
     const s = nextSession(plan), steps = buildSession(s.level, s.type, s.k);
-    top = `<div class="card"><div class="phase">다음 운동 · ${s.week + 1}주차 ${s.no}/${plan.freq}번째 · ${WEEKS[s.level].name}</div>
+    top = `<div class="card"><div class="phase">다음 운동 · ${s.week + 1}주차 ${s.no}/${plan.freq}번째 · ${s.level.name}</div>
       <h2 style="margin-top:6px"><span class="tag t${s.type}">${TYPES[s.type]}</span> 약 ${Math.round(estSecs(steps) / 60)}분 · ${steps.length}동작</h2>
       ${doneToday ? '<p class="sub">오늘 이미 운동했어요. 더 해도 오늘은 운동한 날 하루로 기록돼요.</p>' : ''}
       <button class="btn" id="open">운동 보기</button>
@@ -520,13 +542,14 @@ function home() {
   for (let w = 0; w < 4; w++) {
     const c = w < plan.week ? plan.freq : w === plan.week ? plan.idx : 0;
     const extra = logs.filter(l => l.week === w).length - c;
-    weeks += `<div class="wk ${w === plan.week ? 'cur' : ''}"><span>${w + 1}주차 · ${WEEKS[plan.month > 1 ? 3 : w].name}</span>
+    weeks += `<div class="wk ${w === plan.week ? 'cur' : ''}"><span>${w + 1}주차 · ${levelOf(plan, w).name}</span>
       <span class="dots">${Array.from({ length: plan.freq }, (_, i) => `<i class="${i < c ? 'on' : ''}"></i>`).join('')}</span>
       ${extra > 0 ? `<span class="sub">반복 ${extra}회</span>` : ''}</div>`;
   }
   app.innerHTML = `
     <div class="topbar"><h1>${plan.month > 1 ? plan.month + '번째 달' : '나의 한 달'}</h1><button class="iconbtn" id="me">내 정보</button></div>
-    <p class="sub">운동한 날 ${workoutDays(logs)}일 · 완료 ${logs.length}회 · 주 ${plan.freq}회 목표</p>
+    <div class="stat total"><div><span class="sub">지금까지 운동한 날</span><b>${workoutDays(allLogs())}일</b></div><div><span class="sub">지금까지 완료</span><b>${allLogs().length}회</b></div></div>
+    <p class="sub">이번 달 ${workoutDays(logs)}일 · ${logs.length}회 · 주 ${plan.freq}회 목표</p>
     ${banner}${top}
     <div class="card">${weeks}</div>
     <div class="card"><div class="topbar"><h2 style="margin:0">체중과 운동 기록</h2><button class="iconbtn" id="wt">체중 기록</button></div>
@@ -537,7 +560,13 @@ function home() {
   on('#open', () => go('day'));
   on('#me', () => go('me'));
   on('#wt', () => go('weight'));
-  on('#nextMonth', () => { draft = { nextMonth: true }; go('setup'); });
+  const pickUpd = () => {
+    app.querySelectorAll('[data-pick]').forEach(b => b.classList.toggle('on', b.dataset.pick === draft.pick));
+    const o = draft.opts.find(o => o[0] === draft.pick);
+    app.querySelector('#pickDesc').textContent = draft.desc(o[2]) + (o[0] !== 'keep' && o[2] === draft.opts[1][2] ? ' (더 바꿀 수 없어요)' : '');
+  };
+  if (app.querySelector('#pickDesc')) { app.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { draft.pick = b.dataset.pick; pickUpd(); }); pickUpd(); }
+  on('#nextMonth', () => { const o = draft.opts.find(o => o[0] === draft.pick); draft = { nextMonth: true, intensity: o[2] }; go('setup'); });
   on('#redo', () => {
     if (confirm(`${plan.week}주차를 한 번 더 할까요? 지금까지 기록은 그대로 남아요.`)) { plan.week--; plan.idx = 0; store.set('plan', plan); render(); }
   });
@@ -554,8 +583,8 @@ function day() {
   });
   app.innerHTML = `
     <div class="topbar"><button class="iconbtn" id="back">← 홈</button><span class="sub">${s.week + 1}주차 ${s.no}/${plan.freq}번째</span></div>
-    <h1 style="margin-top:16px"><span class="tag t${s.type}" style="font-size:14px">${TYPES[s.type]}</span> ${WEEKS[s.level].name}</h1>
-    <p class="sub">약 ${Math.round(estSecs(steps) / 60)}분 · 운동 ${steps.length}개 · 휴식 ${WEEKS[s.level].rest}초</p>
+    <h1 style="margin-top:16px"><span class="tag t${s.type}" style="font-size:14px">${TYPES[s.type]}</span> ${s.level.name}</h1>
+    <p class="sub">약 ${Math.round(estSecs(steps) / 60)}분 · 운동 ${steps.length}개 · 휴식 ${s.level.rest}초</p>
     <button class="btn" id="go">운동 시작</button>
     <div class="card"><ul class="list">${items}</ul></div>`;
   app.querySelector('#back').onclick = () => go('home');
