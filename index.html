@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<title>나만의 홈트</title>
+<style>
+  :root {
+    --bg: #0b1220; --card: #141c2e; --line: #24304a; --text: #e8edf6; --sub: #93a1bb;
+    --teal: #14b8a6; --teal-d: #0f766e; --orange: #fb923c; --red: #f87171; --green: #4ade80;
+    --A: #38bdf8; --B: #a78bfa; --C: #fb923c;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", sans-serif; }
+  body { min-height: 100dvh; }
+  #app { max-width: 520px; margin: 0 auto; padding: 20px 18px calc(28px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 24px; margin: 8px 0 6px; }
+  h2 { font-size: 18px; margin: 22px 0 10px; }
+  p { line-height: 1.55; }
+  .sub { color: var(--sub); font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px; margin: 14px 0; }
+  label { display: block; font-size: 14px; color: var(--sub); margin: 16px 0 6px; }
+  input { width: 100%; font-size: 20px; padding: 14px; border-radius: 12px; border: 1px solid var(--line);
+    background: #0e1626; color: var(--text); outline: none; }
+  input:focus { border-color: var(--teal); }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+  .seg { display: flex; gap: 8px; flex-wrap: wrap; }
+  .seg button { flex: 1; min-width: 56px; }
+  button { font: inherit; border: 0; cursor: pointer; }
+  .btn { display: block; width: 100%; font-size: 18px; font-weight: 700; padding: 16px; border-radius: 14px;
+    background: var(--teal); color: #04201d; margin-top: 22px; }
+  .btn:disabled { opacity: .4; }
+  .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); font-weight: 600; }
+  .btn.small { font-size: 15px; padding: 12px; margin-top: 10px; }
+  .opt { padding: 14px 8px; border-radius: 12px; background: #0e1626; color: var(--text); border: 1px solid var(--line);
+    font-size: 17px; font-weight: 600; }
+  .opt.on { background: var(--teal-d); border-color: var(--teal); }
+  .big { font-size: 40px; font-weight: 800; }
+  .stat { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat div { background: #0e1626; border-radius: 14px; padding: 14px; }
+  .stat b { display: block; font-size: 22px; margin-top: 4px; }
+  .bar { position: relative; height: 10px; border-radius: 6px; margin: 14px 0 22px;
+    background: linear-gradient(90deg, #60a5fa 0 17%, #4ade80 17% 45%, #facc15 45% 58%, #fb923c 58% 78%, #f87171 78%); }
+  .bar i { position: absolute; top: -6px; width: 4px; height: 22px; background: #fff; border-radius: 2px; transform: translateX(-2px); }
+  .bar span { position: absolute; top: 16px; font-size: 11px; color: var(--sub); transform: translateX(-50%); }
+  .warn { color: var(--orange); }
+  .topbar { display: flex; justify-content: space-between; align-items: center; }
+  .iconbtn { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: 14px; }
+  .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  .cal .wd { text-align: center; font-size: 12px; color: var(--sub); padding-bottom: 2px; }
+  .day { min-width: 0; aspect-ratio: 1 / 1.2; border-radius: 9px; background: #0e1626; border: 1px solid transparent; padding: 3px 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: space-between; font-size: 11px; color: var(--sub); }
+  .day.w { color: var(--text); cursor: pointer; }
+  .day.today { border-color: var(--teal); }
+  .day.done { background: #0f2f2b; }
+  .tag { font-size: 10px; font-weight: 700; padding: 2px 5px; border-radius: 6px; color: #0b1220; }
+  .tA { background: var(--A); } .tB { background: var(--B); } .tC { background: var(--C); }
+  .chk { color: var(--green); font-size: 14px; font-weight: 800; }
+  .weeklbl { grid-column: 1 / -1; font-size: 12px; color: var(--sub); margin-top: 6px; }
+  .list { list-style: none; padding: 0; margin: 0; }
+  .list li { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .list li:last-child { border-bottom: 0; }
+  .thumb { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; background: #fff; flex: none; }
+  .ph { width: 52px; height: 52px; border-radius: 10px; background: #0e1626; display: grid; place-items: center; font-size: 24px; flex: none; }
+  .list .nm { font-weight: 600; }
+  .phase { font-size: 13px; color: var(--teal); font-weight: 700; letter-spacing: .02em; }
+  /* 운동 화면 */
+  .player { text-align: center; }
+  .player .img { width: 100%; aspect-ratio: 1; border-radius: 18px; background: #fff; object-fit: contain; }
+  .player .ph.huge { width: 100%; height: auto; aspect-ratio: 1.4; font-size: 80px; border-radius: 18px; }
+  .player .exname { font-size: 26px; font-weight: 800; margin: 14px 0 4px; }
+  .goal { font-size: 20px; font-weight: 700; color: var(--orange); }
+  .timer { font-size: 72px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 6px 0; }
+  .timer.low { color: var(--red); }
+  .ring { height: 8px; background: #0e1626; border-radius: 6px; overflow: hidden; margin: 0 0 8px; }
+  .ring i { display: block; height: 100%; background: var(--teal); transition: width .2s linear; }
+  .rest { background: #0f2238; }
+  .controls { display: flex; gap: 10px; }
+  .controls .btn { margin-top: 12px; }
+  .progress-dots { font-size: 13px; color: var(--sub); }
+  .desc { color: var(--sub); font-size: 15px; margin: 8px 4px; }
+  .center { text-align: center; }
+  a { color: var(--teal); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+
+/* ───────── 운동 데이터 (설계서의 목록) ─────────
+   t: 'reps' = 횟수형, 'time' = 시간형 / lv: 난이도 / tp: 한 번 하는 데 걸리는 초 */
+const EX = {
+  march:            { n: '제자리 걷기', t: 'time', lv: 1, c: 'warm', d: '무릎을 골반 높이까지 올리며 팔을 자연스럽게 흔들어요.' },
+  shoulder_roll:    { n: '어깨 돌리기', t: 'reps', lv: 1, tp: 2, c: 'warm', d: '양 어깨를 뒤로 크게 원을 그리며 돌려요.' },
+  cat_cow:          { n: '고양이-소 자세', t: 'reps', lv: 1, tp: 4, c: 'stretch', d: '네발 자세에서 등을 아래로 내렸다가(소) 둥글게 말아 올려요(고양이).' },
+  hamstring_stretch:{ n: '햄스트링 스트레칭', t: 'time', lv: 1, c: 'stretch', d: '앉아서 한쪽 다리를 펴고 발끝 쪽으로 상체를 숙여요. 절반이 지나면 다리를 바꿔요.' },
+  hip_flexor_stretch:{ n: '고관절 스트레칭', t: 'time', lv: 1, c: 'stretch', d: '한쪽 무릎을 바닥에 대고 골반을 앞으로 살짝 밀어요. 절반이 지나면 다리를 바꿔요.' },
+  child_pose:       { n: '아이 자세', t: 'time', lv: 1, c: 'stretch', d: '무릎을 꿇고 엉덩이를 뒤꿈치에 붙인 채 팔을 앞으로 길게 뻗어요.' },
+  squat:            { n: '스쿼트', t: 'reps', lv: 1, tp: 3, c: 'lower', d: '발을 어깨너비로 벌리고 허벅지가 바닥과 평행할 때까지 앉았다 일어나요.' },
+  glute_bridge:     { n: '글루트 브릿지', t: 'reps', lv: 1, tp: 3, c: 'lower', d: '누워서 무릎을 세우고 엉덩이를 들어 무릎부터 어깨까지 일직선을 만들어요.' },
+  calf_raise:       { n: '카프 레이즈', t: 'reps', lv: 1, tp: 2, c: 'lower', d: '선 자세에서 발뒤꿈치를 들어 까치발을 했다가 내려요.' },
+  lunge:            { n: '런지', t: 'reps', lv: 2, tp: 3, c: 'lower', d: '한 발을 앞으로 내딛고 양 무릎이 90도가 되게 내려가요. 좌우 번갈아 1회씩 세요.' },
+  wide_squat:       { n: '와이드 스쿼트', t: 'reps', lv: 2, tp: 3, c: 'lower', d: '발을 어깨보다 넓게, 발끝은 바깥으로 두고 깊게 앉았다 일어나요.' },
+  wall_sit:         { n: '월 싯', t: 'time', lv: 3, c: 'lower', d: '벽에 등을 대고 무릎을 90도로 굽혀 앉은 자세를 버텨요.' },
+  knee_pushup:      { n: '무릎 대고 푸시업', t: 'reps', lv: 1, tp: 3, c: 'upper', d: '무릎을 바닥에 대고, 무릎부터 머리까지 일직선으로 가슴을 내렸다가 밀어 올려요.' },
+  superman:         { n: '슈퍼맨', t: 'reps', lv: 1, tp: 3, c: 'upper', d: '엎드려서 팔과 다리를 동시에 살짝 들었다가 내려요.' },
+  pushup:           { n: '푸시업', t: 'reps', lv: 3, tp: 3, c: 'upper', d: '몸을 일직선으로 유지하고 가슴을 바닥 가까이 내렸다가 밀어요. 힘들면 무릎을 대도 돼요.' },
+  dead_bug:         { n: '데드버그', t: 'reps', lv: 1, tp: 3, c: 'core', d: '누워서 팔은 위로, 무릎은 90도. 반대쪽 팔과 다리를 바닥 쪽으로 뻗어요. 좌우 번갈아요.' },
+  bird_dog:         { n: '버드독', t: 'reps', lv: 1, tp: 3, c: 'core', d: '네발 자세에서 반대쪽 팔과 다리를 곧게 뻗어요. 좌우 번갈아요.' },
+  crunch:           { n: '크런치', t: 'reps', lv: 2, tp: 2, c: 'core', d: '누워서 무릎을 세우고 어깨만 살짝 들어 올려요.' },
+  plank:            { n: '플랭크', t: 'time', lv: 2, c: 'core', d: '팔꿈치를 대고 머리부터 발뒤꿈치까지 일직선으로 버텨요.' },
+  side_plank:       { n: '사이드 플랭크', t: 'time', lv: 3, c: 'core', d: '옆으로 누워 한쪽 팔꿈치로 골반을 들어 버텨요. 절반이 지나면 방향을 바꿔요.' },
+  step_jack:        { n: '스텝 잭', t: 'reps', lv: 1, tp: 2, c: 'cardio', d: '한 발씩 옆으로 내딛으며 팔을 머리 위로 올려요. 뛰지 않아서 조용해요.' },
+  high_knee:        { n: '제자리 무릎 들기', t: 'time', lv: 2, c: 'cardio', d: '제자리에서 무릎을 골반 높이까지 빠르게 번갈아 올려요.' },
+  mountain_climber: { n: '마운틴 클라이머', t: 'reps', lv: 2, tp: 2, c: 'cardio', d: '팔을 짚고 엎드린 자세에서 무릎을 가슴 쪽으로 번갈아 당겨요.' },
+  burpee:           { n: '버피 (저소음)', t: 'reps', lv: 3, tp: 5, c: 'cardio', d: '앉아서 손 짚기 → 다리를 뒤로 보내 플랭크 → 다리 당겨 일어나며 팔 올리기. 점프는 하지 않아요.' },
+};
+const CAT_EMOJI = { warm: '🚶', stretch: '🧘', lower: '🦵', upper: '💪', core: '🧱', cardio: '🔥' };
+
+// 운동 종류: A 하체+코어 / B 상체+등+코어 / C 유산소+전신
+const TYPES = { A: '하체·코어', B: '상체·코어', C: '유산소·전신' };
+const POOLS = {
+  A: ['squat', 'glute_bridge', 'dead_bug', 'calf_raise', 'bird_dog', 'lunge', 'plank', 'wide_squat', 'crunch', 'wall_sit', 'side_plank'],
+  B: ['knee_pushup', 'superman', 'dead_bug', 'bird_dog', 'glute_bridge', 'plank', 'crunch', 'pushup', 'side_plank'],
+  C: ['step_jack', 'squat', 'calf_raise', 'glute_bridge', 'high_knee', 'mountain_climber', 'lunge', 'plank', 'burpee'],
+};
+
+// 주차별 규칙 (설계서의 표)
+const WEEKS = [
+  { name: '적응기', n: 4, rounds: 1, reps: 8,  hold: 20, rest: 40, lv: 1 },
+  { name: '기초',   n: 5, rounds: 2, reps: 10, hold: 25, rest: 35, lv: 2 },
+  { name: '강화',   n: 6, rounds: 2, reps: 12, hold: 30, rest: 30, lv: 3 },
+  { name: '완성',   n: 6, rounds: 3, reps: 15, hold: 40, rest: 25, lv: 3 },
+];
+// 주 횟수별 운동하는 날 (시작일로부터 며칠째)
+const DAY_PATTERN = { 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 4], 5: [0, 1, 2, 4, 5], 6: [0, 1, 2, 3, 4, 5] };
+const MAX_SECS = 30 * 60;
+const WD = ['일', '월', '화', '수', '목', '금', '토'];
+
+/* ───────── 저장 ───────── */
+const store = {
+  get(k, d = null) { try { return JSON.parse(localStorage.getItem('ht_' + k)) ?? d; } catch { return d; } },
+  set(k, v) { localStorage.setItem('ht_' + k, JSON.stringify(v)); },
+  del(k) { localStorage.removeItem('ht_' + k); },
+};
+
+/* ───────── 날짜 ───────── */
+const pad = n => String(n).padStart(2, '0');
+const keyOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseKey = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const todayKey = () => keyOf(new Date());
+const daysBetween = (a, b) => Math.round((parseKey(b) - parseKey(a)) / 86400000);
+const fmtDate = k => { const d = parseKey(k); return `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`; };
+
+/* ───────── 몸 상태 계산 ───────── */
+function body(p) {
+  const h = p.height / 100;
+  const bmi = p.weight / (h * h);
+  const bmr = 10 * p.weight + 6.25 * p.height - 5 * p.age + (p.sex === 'm' ? 5 : -161);
+  const tdee = bmr * 1.375;
+  let cat;
+  if (bmi < 18.5) cat = '저체중'; else if (bmi < 23) cat = '정상'; else if (bmi < 25) cat = '비만 전단계';
+  else if (bmi < 30) cat = '1단계 비만'; else if (bmi < 35) cat = '2단계 비만'; else cat = '3단계 비만';
+  return { bmi, bmr, tdee, cat, lo: 18.5 * h * h, hi: 22.9 * h * h };
+}
+function goalInfo(p, target) {
+  const b = body(p);
+  const diff = target - p.weight;
+  const minKcal = p.sex === 'm' ? 1500 : 1200;
+  if (Math.abs(diff) < 0.5) return { goal: 'keep', weeks: 0, kcal: Math.round(b.tdee), text: '현재 체중 유지' };
+  if (diff < 0) return { goal: 'lose', weeks: Math.ceil(-diff / 0.5), kcal: Math.round(Math.max(b.tdee - 500, minKcal)), text: `${(-diff).toFixed(1)}kg 감량` };
+  return { goal: 'gain', weeks: Math.ceil(diff / 0.25), kcal: Math.round(b.tdee + 300), text: `${diff.toFixed(1)}kg 증량` };
+}
+
+/* ───────── 한 달 스케줄 ───────── */
+function typeSeq(goal) { return goal === 'lose' ? ['A', 'C', 'B', 'C'] : goal === 'gain' ? ['A', 'B'] : ['A', 'B', 'C']; }
+
+function makeSchedule(plan) {
+  const pat = DAY_PATTERN[plan.freq];
+  const seq = typeSeq(plan.goal);
+  const start = parseKey(plan.start);
+  const list = []; const count = { A: 0, B: 0, C: 0 };
+  let i = 0;
+  for (let w = 0; w < 4; w++) for (const off of pat) {
+    const type = seq[i % seq.length];
+    list.push({ key: keyOf(addDays(start, w * 7 + off)), week: plan.month > 1 ? 3 : w, type, k: count[type]++ });
+    i++;
+  }
+  return list;
+}
+
+function estSecs(steps) {
+  return steps.reduce((s, x) => s + (x.reps ? x.reps * EX[x.id].tp : x.secs) + x.rest + 4, 0);
+}
+
+// 하루치 운동 순서 만들기
+function buildSession(week, type, k) {
+  const W = WEEKS[week];
+  const pool = POOLS[type].filter(id => EX[id].lv <= W.lv);
+  const nMain = week === 0 ? 2 : W.n;
+  const startAt = (k * 2) % pool.length;
+  let main = [];
+  for (let i = 0; i < pool.length && main.length < nMain; i++) main.push(pool[(startAt + i) % pool.length]);
+  if (week === 0) main = [main[0], 'hamstring_stretch', main[1], 'hip_flexor_stretch'];
+
+  const item = (id, phase, rest, opt = {}) => {
+    const e = EX[id];
+    if (e.t === 'reps') { const reps = opt.reps ?? W.reps; return { id, phase, rest, reps, limit: reps * e.tp + 15 }; }
+    return { id, phase, rest, secs: opt.secs ?? (e.c === 'stretch' ? 30 : W.hold) };
+  };
+  const warm = [item('march', '준비운동', 10, { secs: 60 }), item('shoulder_roll', '준비운동', 10, { reps: 10 }), item('cat_cow', '준비운동', 15, { reps: 8 })];
+  const cool = [item('child_pose', '마무리', 5, { secs: 40 }), item('hamstring_stretch', '마무리', 5, { secs: 40 }), item('hip_flexor_stretch', '마무리', 0, { secs: 40 })];
+
+  const build = m => {
+    const mainSteps = [];
+    for (let r = 1; r <= W.rounds; r++)
+      m.forEach(id => mainSteps.push(item(id, W.rounds > 1 ? `본운동 ${r}/${W.rounds}라운드` : '본운동', W.rest)));
+    return [...warm, ...mainSteps, ...cool];
+  };
+  let steps = build(main);
+  while (estSecs(steps) > MAX_SECS && main.length > 3) { main = main.slice(0, -1); steps = build(main); }
+  return steps;
+}
+
+/* ───────── 소리·진동·화면 켜짐 ───────── */
+let audio;
+function beep(freq = 880, ms = 150) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = freq; o.connect(g); g.connect(audio.destination);
+    g.gain.setValueAtTime(0.25, audio.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + ms / 1000);
+    o.start(); o.stop(audio.currentTime + ms / 1000);
+  } catch {}
+}
+const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch {} };
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && 'wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+    else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && P) keepAwake(true); });
+
+/* ───────── 화면 ───────── */
+const app = document.getElementById('app');
+let view = 'home', draft = {}, P = null, tickId = null, selDay = null;
+
+function pic(id, cls = 'thumb') {
+  const e = EX[id];
+  const ph = cls === 'thumb' ? 'ph' : 'ph huge';
+  return `<img class="${cls === 'thumb' ? 'thumb' : 'img'}" src="images/${id}.png" alt="${e.n}"
+    onerror="this.outerHTML='<div class=&quot;${ph}&quot;>${CAT_EMOJI[e.c]}</div>'">`;
+}
+const goalTxt = s => s.reps ? `${s.reps}회` : `${s.secs}초`;
+
+function render() {
+  clearInterval(tickId); tickId = null;
+  const profile = store.get('profile'), plan = store.get('plan');
+  if (view === 'home' && (!profile || !plan)) view = 'setup';
+  ({ setup, result, freq, home, day, player, finish, me })[view]();
+  window.scrollTo(0, 0);
+}
+const go = v => { view = v; render(); };
+
+/* 1. 내 정보 입력 */
+function setup() {
+  const p = store.get('profile') || {};
+  draft = { nextMonth: draft.nextMonth, sex: p.sex || '', age: p.age || '', height: p.height || '', weight: p.weight || '' };
+  app.innerHTML = `
+    <h1>나만의 홈트</h1>
+    <p class="sub">기구 없이 집에서 하는 하루 30분 이하 맨몸운동. 먼저 내 정보를 알려주세요.</p>
+    <div class="card">
+      <label>성별</label>
+      <div class="seg"><button class="opt" data-sex="m">남성</button><button class="opt" data-sex="f">여성</button></div>
+      <label>나이</label><input id="age" type="number" inputmode="numeric" placeholder="예: 35" value="${draft.age}">
+      <div class="row">
+        <div><label>키 (cm)</label><input id="height" type="number" inputmode="decimal" placeholder="170" value="${draft.height}"></div>
+        <div><label>몸무게 (kg)</label><input id="weight" type="number" inputmode="decimal" placeholder="70" value="${draft.weight}"></div>
+      </div>
+      <p id="err" class="warn sub"></p>
+    </div>
+    <button class="btn" id="next">다음</button>`;
+  const mark = () => app.querySelectorAll('[data-sex]').forEach(b => b.classList.toggle('on', b.dataset.sex === draft.sex));
+  mark();
+  app.querySelectorAll('[data-sex]').forEach(b => b.onclick = () => { draft.sex = b.dataset.sex; mark(); });
+  app.querySelector('#next').onclick = () => {
+    const age = +app.querySelector('#age').value, height = +app.querySelector('#height').value, weight = +app.querySelector('#weight').value;
+    const err = !draft.sex ? '성별을 골라주세요.' : !(age >= 10 && age <= 100) ? '나이를 확인해 주세요.'
+      : !(height >= 100 && height <= 230) ? '키를 cm로 입력해 주세요.' : !(weight >= 25 && weight <= 250) ? '몸무게를 kg으로 입력해 주세요.' : '';
+    if (err) { app.querySelector('#err').textContent = err; return; }
+    store.set('profile', { sex: draft.sex, age, height, weight });
+    go('result');
+  };
+}
+
+/* 2. 내 몸 상태 + 목표 체중 */
+function bodyCard(p) {
+  const b = body(p);
+  const pos = Math.min(100, Math.max(0, (b.bmi - 15) / 20 * 100));
+  const tick = v => `<span style="left:${(v - 15) / 20 * 100}%">${v}</span>`;
+  return `<div class="card">
+    <div class="sub">BMI (체질량지수)</div>
+    <div class="big">${b.bmi.toFixed(1)} <span style="font-size:20px">${b.cat}</span></div>
+    <div class="bar"><i style="left:${pos}%"></i>${tick(18.5)}${tick(23)}${tick(25)}${tick(30)}</div>
+    <div class="stat">
+      <div><span class="sub">기초대사량</span><b>${Math.round(b.bmr).toLocaleString()} kcal</b></div>
+      <div><span class="sub">하루 소비 열량</span><b>${Math.round(b.tdee).toLocaleString()} kcal</b></div>
+    </div>
+    <p class="sub">내 키의 정상 체중 범위: <b style="color:var(--text)">${b.lo.toFixed(1)} ~ ${b.hi.toFixed(1)} kg</b><br>
+    대한비만학회 BMI 기준과 Mifflin-St Jeor 공식으로 계산한 참고값이에요.</p>
+  </div>`;
+}
+function result() {
+  const p = store.get('profile');
+  const plan = store.get('plan');
+  app.innerHTML = `
+    <h1>내 몸 상태</h1>
+    ${bodyCard(p)}
+    <div class="card">
+      <label style="margin-top:0">목표 체중 (kg)</label>
+      <input id="target" type="number" inputmode="decimal" placeholder="예: ${Math.round(p.weight - 3)}" value="${plan?.target ?? ''}">
+      <div id="gi"></div>
+    </div>
+    <button class="btn" id="next" disabled>다음</button>`;
+  const inp = app.querySelector('#target'), gi = app.querySelector('#gi'), next = app.querySelector('#next');
+  const upd = () => {
+    const t = +inp.value;
+    if (!(t >= 25 && t <= 250)) { gi.innerHTML = ''; next.disabled = true; return; }
+    const g = goalInfo(p, t), h = p.height / 100, tb = t / (h * h);
+    gi.innerHTML = `<p><b>${g.text}</b>${g.weeks ? ` · 건강한 속도로 약 <b>${g.weeks}주</b>` : ''}<br>
+      하루 권장 섭취: <b>${g.kcal.toLocaleString()} kcal</b></p>
+      ${tb < 18.5 ? '<p class="warn">목표 체중이 건강 체중보다 낮아요. 조금 더 높게 잡는 걸 권해요.</p>' : ''}
+      <p class="sub">${g.goal === 'lose' ? '감량 목표라 유산소 운동을 조금 더 넣어요.' : g.goal === 'gain' ? '증량 목표라 근력 운동 위주로 짜요.' : '근력과 유산소를 고르게 넣어요.'}</p>`;
+    next.disabled = false;
+  };
+  inp.oninput = upd; upd();
+  next.onclick = () => { draft.target = +inp.value; draft.goal = goalInfo(p, draft.target).goal; go('freq'); };
+}
+
+/* 3. 주 몇 회 + 시작일 */
+function freq() {
+  const old = store.get('plan');
+  draft.freq = draft.freq || old?.freq || 3;
+  draft.start = todayKey();
+  app.innerHTML = `
+    <h1>운동 계획</h1>
+    <div class="card">
+      <label style="margin-top:0">일주일에 몇 번 운동할까요?</label>
+      <div class="seg">${[2, 3, 4, 5, 6].map(n => `<button class="opt" data-f="${n}">${n}회</button>`).join('')}</div>
+      <label>시작하는 날</label>
+      <input id="start" type="date" value="${draft.start}">
+      <p class="sub" id="prev"></p>
+    </div>
+    <button class="btn" id="make">한 달 스케줄 만들기</button>`;
+  const upd = () => {
+    app.querySelectorAll('[data-f]').forEach(b => b.classList.toggle('on', +b.dataset.f === draft.freq));
+    const s = parseKey(draft.start);
+    app.querySelector('#prev').innerHTML = `운동하는 요일: <b style="color:var(--text)">${DAY_PATTERN[draft.freq].map(o => WD[addDays(s, o).getDay()]).join(' · ')}</b><br>4주 동안 총 ${draft.freq * 4}번, 하루 30분 이하예요.`;
+  };
+  app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { draft.freq = +b.dataset.f; upd(); });
+  app.querySelector('#start').onchange = e => { if (e.target.value) { draft.start = e.target.value; upd(); } };
+  upd();
+  app.querySelector('#make').onclick = () => {
+    const month = draft.nextMonth ? (old?.month || 1) + 1 : 1;
+    if (!draft.nextMonth) store.set('done', {});
+    store.set('plan', { target: draft.target, goal: draft.goal, freq: draft.freq, start: draft.start, month });
+    draft = {}; go('home');
+  };
+}
+
+/* 4. 홈: 오늘의 운동 + 달력 */
+function home() {
+  const plan = store.get('plan'), done = store.get('done', {});
+  const sched = makeSchedule(plan), byKey = Object.fromEntries(sched.map(s => [s.key, s]));
+  const t = todayKey(), dayNo = daysBetween(plan.start, t);
+  const todays = byKey[t];
+  const nextOne = sched.find(s => s.key >= t && !done[s.key]);
+  const finished = dayNo >= 28 || sched.every(s => done[s.key]);
+  const doneCount = sched.filter(s => done[s.key]).length;
+
+  let top;
+  if (finished) {
+    top = `<div class="card"><div class="phase">한 달 완료</div><h2 style="margin-top:6px">수고하셨어요! ${doneCount}/${sched.length}회 완료</h2>
+      <p class="sub">몸무게를 다시 재고 다음 달을 시작하세요. 4주차 수준에서 이어가요.</p>
+      <button class="btn" id="nextMonth">다음 달 시작</button></div>`;
+  } else if (todays && !done[t]) {
+    const steps = buildSession(todays.week, todays.type, todays.k);
+    top = `<div class="card"><div class="phase">오늘의 운동 · ${todays.week + 1}주차 ${WEEKS[todays.week].name}</div>
+      <h2 style="margin-top:6px"><span class="tag t${todays.type}">${TYPES[todays.type]}</span> 약 ${Math.round(estSecs(steps) / 60)}분 · ${steps.length}동작</h2>
+      <button class="btn" data-open="${t}">운동 보기</button></div>`;
+  } else if (dayNo < 0) {
+    top = `<div class="card"><div class="phase">곧 시작해요</div><h2 style="margin-top:6px">${fmtDate(plan.start)}부터</h2></div>`;
+  } else {
+    top = `<div class="card"><div class="phase">${todays ? '오늘 운동 완료!' : '오늘은 쉬는 날'}</div>
+      <h2 style="margin-top:6px">${nextOne ? `다음 운동: ${fmtDate(nextOne.key)}` : '이번 달 운동을 모두 했어요'}</h2>
+      ${nextOne ? `<button class="btn ghost small" data-open="${nextOne.key}">미리 보기</button>` : ''}</div>`;
+  }
+
+  const start = parseKey(plan.start);
+  let cal = Array.from({ length: 7 }, (_, i) => `<div class="wd">${WD[addDays(start, i).getDay()]}</div>`).join('');
+  for (let w = 0; w < 4; w++) {
+    cal += `<div class="weeklbl">${w + 1}주차 · ${WEEKS[plan.month > 1 ? 3 : w].name}</div>`;
+    for (let d = 0; d < 7; d++) {
+      const date = addDays(start, w * 7 + d), k = keyOf(date), s = byKey[k];
+      cal += `<div class="day ${s ? 'w' : ''} ${k === t ? 'today' : ''} ${done[k] ? 'done' : ''}" ${s ? `data-open="${k}"` : ''}>
+        <span>${date.getMonth() + 1}/${date.getDate()}</span>
+        ${s ? (done[k] ? '<span class="chk">✓</span>' : `<span class="tag t${s.type}">${s.type}</span>`) : '<span></span>'}</div>`;
+    }
+  }
+  app.innerHTML = `
+    <div class="topbar"><h1>${plan.month > 1 ? plan.month + '번째 달' : '나의 한 달'}</h1><button class="iconbtn" id="me">내 정보</button></div>
+    <p class="sub">${doneCount}/${sched.length}회 완료 · 주 ${plan.freq}회</p>
+    ${top}
+    <div class="card"><div class="cal">${cal}</div>
+      <p class="sub" style="margin-bottom:0"><span class="tag tA">A</span> ${TYPES.A} &nbsp;<span class="tag tB">B</span> ${TYPES.B} &nbsp;<span class="tag tC">C</span> ${TYPES.C}</p></div>`;
+  app.querySelectorAll('[data-open]').forEach(el => el.onclick = () => { selDay = el.dataset.open; go('day'); });
+  app.querySelector('#me').onclick = () => go('me');
+  const nm = app.querySelector('#nextMonth');
+  if (nm) nm.onclick = () => { draft = { nextMonth: true }; go('setup'); };
+}
+
+/* 5. 하루 운동 미리보기 */
+function day() {
+  const plan = store.get('plan'), done = store.get('done', {});
+  const s = makeSchedule(plan).find(x => x.key === selDay);
+  const steps = buildSession(s.week, s.type, s.k);
+  let lastPhase = '', items = '';
+  steps.forEach(st => {
+    if (st.phase !== lastPhase) { items += `<li class="phase" style="padding-top:16px">${st.phase}</li>`; lastPhase = st.phase; }
+    items += `<li>${pic(st.id)}<div><div class="nm">${EX[st.id].n}</div><div class="sub">${goalTxt(st)}${st.limit ? ` · 제한 ${st.limit}초` : ''}</div></div></li>`;
+  });
+  app.innerHTML = `
+    <div class="topbar"><button class="iconbtn" id="back">← 달력</button><span class="sub">${fmtDate(s.key)}</span></div>
+    <h1 style="margin-top:16px"><span class="tag t${s.type}" style="font-size:14px">${TYPES[s.type]}</span> ${s.week + 1}주차</h1>
+    <p class="sub">약 ${Math.round(estSecs(steps) / 60)}분 · 운동 ${steps.length}개 · 휴식 ${WEEKS[s.week].rest}초
+      ${done[s.key] ? `<br><span class="chk">✓ 완료함 (${done[s.key].ok}/${done[s.key].total})</span>` : ''}</p>
+    <button class="btn" id="go">${done[s.key] ? '다시 하기' : '운동 시작'}</button>
+    <div class="card"><ul class="list">${items}</ul></div>`;
+  app.querySelector('#back').onclick = () => go('home');
+  app.querySelector('#go').onclick = () => {
+    beep(660, 60);
+    P = { key: s.key, steps, i: 0, phase: 'ready', endAt: Date.now() + 5000, total: 5, paused: null, ok: 0, startedAt: Date.now(), lastBeep: null };
+    keepAwake(true); go('player');
+  };
+}
+
+/* 6. 운동 진행 화면 */
+function startPhase(phase, secs) { P.phase = phase; P.total = secs; P.endAt = Date.now() + secs * 1000; P.paused = null; P.lastBeep = null; }
+function curSecs() { const st = P.steps[P.i]; return st.reps ? st.limit : st.secs; }
+
+function advance(success) {
+  // 운동이 끝났을 때(성공/시간초과) → 휴식 → 다음 운동
+  const st = P.steps[P.i];
+  if (P.phase === 'ready') { startPhase('work', curSecs()); beep(990, 200); buzz(150); return render(); }
+  if (P.phase === 'work') {
+    if (success) P.ok++;
+    beep(success ? 1200 : 440, 250); buzz(success ? [100, 60, 100] : 400);
+    if (P.i === P.steps.length - 1) return finishWorkout();
+    if (st.rest > 0) { startPhase('rest', st.rest); return render(); }
+  }
+  P.i++;
+  if (P.i >= P.steps.length) return finishWorkout();
+  startPhase('work', curSecs()); beep(990, 200); buzz(150); render();
+}
+function finishWorkout() {
+  const done = store.get('done', {});
+  done[P.key] = { ok: P.ok, total: P.steps.length, secs: Math.round((Date.now() - P.startedAt) / 1000) };
+  store.set('done', done);
+  keepAwake(false); go('finish');
+}
+
+function player() {
+  const st = P.steps[P.i], e = EX[st.id];
+  const showing = P.phase === 'rest' ? P.steps[P.i + 1] : st;
+  const se = EX[showing.id];
+  const label = P.phase === 'ready' ? '곧 시작해요' : P.phase === 'rest' ? '휴식 · 다음 운동' : st.phase;
+  const goal = P.phase === 'work' && st.reps ? `목표 ${st.reps}회 · ${st.limit}초 안에` : P.phase === 'work' ? `${st.secs}초 동안` : `다음: ${goalTxt(showing)}`;
+  app.innerHTML = `
+    <div class="player ${P.phase === 'rest' ? 'rest' : ''}">
+      <div class="topbar"><button class="iconbtn" id="quit">그만하기</button><span class="progress-dots">${P.i + 1} / ${P.steps.length}</span></div>
+      <div class="phase" style="margin:12px 0 8px">${label}</div>
+      ${pic(showing.id, 'big')}
+      <div class="exname">${se.n}</div>
+      <div class="goal">${goal}</div>
+      <div class="timer" id="tm">0</div>
+      <div class="ring"><i id="rg"></i></div>
+      <p class="desc">${se.d}</p>
+      <div class="controls">
+        <button class="btn ghost" id="pause">${P.paused != null ? '계속하기' : '일시정지'}</button>
+        ${P.phase === 'work' && st.reps ? '<button class="btn" id="ok">완료!</button>' : ''}
+        ${P.phase === 'rest' ? '<button class="btn ghost" id="plus">+10초</button><button class="btn" id="skip">건너뛰기</button>' : ''}
+        ${P.phase === 'work' && !st.reps ? '<button class="btn ghost" id="skip">건너뛰기</button>' : ''}
+        ${P.phase === 'ready' ? '<button class="btn" id="skip">바로 시작</button>' : ''}
+      </div>
+    </div>`;
+  const tm = app.querySelector('#tm'), rg = app.querySelector('#rg');
+  const tick = () => {
+    const left = P.paused != null ? P.paused : Math.max(0, (P.endAt - Date.now()) / 1000);
+    const s = Math.ceil(left);
+    tm.textContent = s >= 60 ? `${Math.floor(s / 60)}:${pad(s % 60)}` : s;
+    tm.classList.toggle('low', s <= 3);
+    rg.style.width = `${(left / P.total) * 100}%`;
+    if (P.paused == null && s <= 3 && s > 0 && P.lastBeep !== s) { P.lastBeep = s; beep(700, 90); }
+    if (P.paused == null && left <= 0) {
+      // 시간 끝: 횟수형은 '미완료', 시간형은 '완료'
+      advance(P.phase === 'work' ? !st.reps : true);
+    }
+  };
+  tick(); tickId = setInterval(tick, 200);
+  app.querySelector('#pause').onclick = () => {
+    if (P.paused != null) { P.endAt = Date.now() + P.paused * 1000; P.paused = null; }
+    else P.paused = Math.max(0, (P.endAt - Date.now()) / 1000);
+    render();
+  };
+  const on = (id, fn) => { const b = app.querySelector(id); if (b) b.onclick = fn; };
+  on('#ok', () => advance(true));
+  on('#skip', () => advance(P.phase === 'work' ? false : true));
+  on('#plus', () => { if (P.paused != null) P.paused += 10; else P.endAt += 10000; P.total += 10; });
+  on('#quit', () => {
+    if (confirm('운동을 그만할까요? 오늘 기록은 저장되지 않아요.')) { P = null; keepAwake(false); go('home'); }
+  });
+}
+
+/* 7. 끝 */
+function finish() {
+  const r = store.get('done', {})[P.key];
+  const m = Math.floor(r.secs / 60), s = r.secs % 60;
+  P = null;
+  app.innerHTML = `
+    <div class="center" style="padding-top:40px">
+      <div style="font-size:72px">🎉</div>
+      <h1>오늘 운동 끝!</h1>
+      <div class="card stat" style="text-align:left">
+        <div><span class="sub">운동 시간</span><b>${m}분 ${s}초</b></div>
+        <div><span class="sub">완료한 동작</span><b>${r.ok} / ${r.total}</b></div>
+      </div>
+      <p class="sub">${r.ok === r.total ? '모든 동작을 해냈어요. 대단해요!' : '시간 안에 못 채운 동작도 괜찮아요. 하다 보면 늘어요.'}</p>
+      <button class="btn" id="home">달력으로</button>
+    </div>`;
+  app.querySelector('#home').onclick = () => go('home');
+}
+
+/* 내 정보 */
+function me() {
+  const p = store.get('profile'), plan = store.get('plan');
+  const g = goalInfo(p, plan.target);
+  app.innerHTML = `
+    <div class="topbar"><button class="iconbtn" id="back">← 달력</button></div>
+    <h1 style="margin-top:16px">내 정보</h1>
+    <p class="sub">${p.sex === 'm' ? '남성' : '여성'} · ${p.age}세 · ${p.height}cm · ${p.weight}kg</p>
+    ${bodyCard(p)}
+    <div class="card"><div class="sub">목표</div><b style="font-size:20px">${plan.target}kg (${g.text})</b>
+      <p class="sub">하루 권장 섭취 ${g.kcal.toLocaleString()} kcal${g.weeks ? ` · 약 ${g.weeks}주 예상` : ''}</p></div>
+    <button class="btn ghost" id="weight">몸무게 다시 입력</button>
+    <button class="btn ghost" id="reset">처음부터 다시 설정 (기록 삭제)</button>`;
+  app.querySelector('#back').onclick = () => go('home');
+  app.querySelector('#weight').onclick = () => {
+    const w = prompt('지금 몸무게 (kg)', p.weight);
+    if (w && +w >= 25 && +w <= 250) { p.weight = +w; store.set('profile', p); render(); }
+  };
+  app.querySelector('#reset').onclick = () => {
+    if (confirm('모든 정보와 운동 기록을 지우고 처음부터 시작할까요?')) { store.del('plan'); store.del('done'); draft = {}; go('setup'); }
+  };
+}
+
+render();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
