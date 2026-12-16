@@ -1,5 +1,5 @@
 // 오프라인에서도 앱이 열리도록 파일을 폰에 저장해 두는 코드
-const CACHE = 'hometrain-v2';
+const CACHE = 'hometrain-v3';
 const SHELL = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {

@@ -86,12 +86,49 @@
   .desc { color: var(--sub); font-size: 15px; margin: 8px 4px; }
   .center { text-align: center; }
   a { color: var(--teal); }
+  .chart { width: 100%; height: auto; display: block; margin-top: 10px; }
+  .chart .grid { stroke: var(--line); stroke-width: 1; }
+  .chart .ax { fill: var(--sub); font-size: 11px; }
+  .chart .goal-line { stroke: var(--sub); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .chart .wline { fill: none; stroke: var(--teal); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .chart .wdot { fill: var(--teal); stroke: var(--card); stroke-width: 2; }
+  .chart .wday { fill: var(--orange); }
+  .chart .hit { fill: transparent; cursor: pointer; }
+  .tip { font-size: 14px; margin: 6px 0 4px; }
+  .tbl { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+  .tbl th, .tbl td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+  .tbl th { color: var(--sub); font-weight: 600; }
+  details summary { cursor: pointer; margin-top: 6px; }
+  .wk { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 14px; color: var(--sub); }
+  .wk > span:first-child { flex: 1; }
+  .wk.cur { color: var(--text); font-weight: 700; }
+  .dots { display: flex; gap: 5px; }
+  .dots i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); }
+  .dots i.on { background: var(--teal); border-color: var(--teal); }
+  .upd { border-color: var(--teal); }
+  .cl { margin: 8px 0 0; padding-left: 18px; color: var(--sub); font-size: 14px; line-height: 1.6; }
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script>
 'use strict';
+
+/* ───────── 버전과 변경 내역 (업데이트할 때마다 맨 위에 추가) ───────── */
+const APP_VERSION = '1.1.0';
+const CHANGELOG = [
+  { v: '1.1.0', date: '2026-12-16', items: [
+    '앱 버전과 변경 내역을 내 정보 화면에서 볼 수 있어요',
+    '체중 기록 화면과 체중·운동 그래프를 추가했어요 (잰 날만 기록)',
+    '앱 아이콘을 노란 바벨 그림으로 바꿨어요',
+    '날짜가 아니라 한 운동 횟수로 다음 운동이 정해져요. 하루에 여러 번 해도 운동한 날은 하루로 세고, 횟수는 따로 기록돼요',
+    '힘들면 지난 주차를 한 번 더 할 수 있어요',
+  ] },
+  { v: '1.0.0', date: '2026-12-16', items: [
+    '첫 버전: 내 정보 입력, BMI·기초대사량, 목표 체중, 주 2~6회 4주 계획, 운동 타이머',
+    '운동 동작 이미지 23장',
+  ] },
+];
 
 /* ───────── 운동 데이터 (설계서의 목록) ─────────
    t: 'reps' = 횟수형, 'time' = 시간형 / lv: 난이도 / tp: 한 번 하는 데 걸리는 초 */
@@ -179,21 +216,51 @@ function goalInfo(p, target) {
   return { goal: 'gain', weeks: Math.ceil(diff / 0.25), kcal: Math.round(b.tdee + 300), text: `${diff.toFixed(1)}kg 증량` };
 }
 
-/* ───────── 한 달 스케줄 ───────── */
+/* ───────── 진행 방식 ─────────
+   날짜가 아니라 '완료한 운동 횟수'로 다음 운동이 정해져요.
+   하루에 여러 번 해도 '운동한 날'은 하루로 세요. */
 function typeSeq(goal) { return goal === 'lose' ? ['A', 'C', 'B', 'C'] : goal === 'gain' ? ['A', 'B'] : ['A', 'B', 'C']; }
+const allLogs = () => store.get('logs', []);
+const monthLogs = (plan = store.get('plan')) => allLogs().filter(l => l.month === plan.month);
+const monthDone = plan => plan.week >= 4;
+const workoutDays = logs => new Set(logs.map(l => l.date)).size;
 
-function makeSchedule(plan) {
-  const pat = DAY_PATTERN[plan.freq];
-  const seq = typeSeq(plan.goal);
-  const start = parseKey(plan.start);
-  const list = []; const count = { A: 0, B: 0, C: 0 };
-  let i = 0;
-  for (let w = 0; w < 4; w++) for (const off of pat) {
-    const type = seq[i % seq.length];
-    list.push({ key: keyOf(addDays(start, w * 7 + off)), week: plan.month > 1 ? 3 : w, type, k: count[type]++ });
-    i++;
+function nextSession(plan) {
+  const logs = monthLogs(plan), seq = typeSeq(plan.goal);
+  const type = seq[logs.length % seq.length];
+  return { week: plan.week, level: plan.month > 1 ? 3 : plan.week, type, k: logs.filter(l => l.type === type).length, no: plan.idx + 1 };
+}
+function completeSession(rec) {
+  const plan = store.get('plan'), logs = allLogs();
+  logs.push({ ...rec, month: plan.month, week: plan.week });
+  plan.idx++;
+  if (plan.idx >= plan.freq) { plan.week++; plan.idx = 0; }
+  store.set('logs', logs); store.set('plan', plan);
+}
+
+/* ───────── 체중 기록 ───────── */
+function setWeight(date, kg) {
+  const ws = store.get('weights', []).filter(w => w.date !== date);
+  ws.push({ date, kg }); ws.sort((a, b) => a.date < b.date ? -1 : 1);
+  store.set('weights', ws);
+  const p = store.get('profile');
+  if (p) { p.weight = ws[ws.length - 1].kg; store.set('profile', p); }
+}
+
+/* 1.0.0에서 쓰던 기록을 새 방식으로 옮기기 */
+function migrate() {
+  const plan = store.get('plan');
+  if (plan && plan.week === undefined) {
+    const done = store.get('done', {}), seq = typeSeq(plan.goal), logs = [];
+    plan.month = plan.month || 1; plan.week = 0; plan.idx = 0;
+    Object.keys(done).sort().forEach((k, i) => {
+      logs.push({ date: k, month: plan.month, week: plan.week, type: seq[i % seq.length], ...done[k] });
+      plan.idx++; if (plan.idx >= plan.freq) { plan.week++; plan.idx = 0; }
+    });
+    store.set('logs', logs); store.set('plan', plan); store.del('done');
   }
-  return list;
+  const p = store.get('profile');
+  if (p && !store.get('weights')) store.set('weights', [{ date: plan?.start || todayKey(), kg: p.weight }]);
 }
 
 function estSecs(steps) {
@@ -252,7 +319,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 /* ───────── 화면 ───────── */
 const app = document.getElementById('app');
-let view = 'home', draft = {}, P = null, tickId = null, selDay = null;
+let view = 'home', draft = {}, P = null, tickId = null;
 
 function pic(id, cls = 'thumb') {
   const e = EX[id];
@@ -261,23 +328,74 @@ function pic(id, cls = 'thumb') {
     onerror="this.outerHTML='<div class=&quot;${ph}&quot;>${CAT_EMOJI[e.c]}</div>'">`;
 }
 const goalTxt = s => s.reps ? `${s.reps}회` : `${s.secs}초`;
+const md = k => { const d = parseKey(k); return `${d.getMonth() + 1}/${d.getDate()}`; };
 
 function render() {
   clearInterval(tickId); tickId = null;
   const profile = store.get('profile'), plan = store.get('plan');
-  if (view === 'home' && (!profile || !plan)) view = 'setup';
-  ({ setup, result, freq, home, day, player, finish, me })[view]();
+  if (!['setup', 'result', 'freq'].includes(view) && (!profile || !plan)) view = 'setup';
+  ({ setup, result, freq, home, day, player, finish, me, weight })[view]();
   window.scrollTo(0, 0);
 }
 const go = v => { view = v; render(); };
 
+/* 체중·운동 그래프: 가로 = 날짜, 세로 = 체중(kg), 아래 줄 = 운동한 날 */
+function weightChart() {
+  const ws = store.get('weights', []), logs = allLogs(), plan = store.get('plan');
+  if (!ws.length) return '<p class="sub">체중을 기록하면 그래프가 그려져요.</p>';
+  const W = 340, H = 216, L = 36, R = 14, T = 16, B = 64;
+  const t = todayKey();
+  let x0 = [...ws.map(w => w.date), ...logs.map(l => l.date), t].sort()[0];
+  let span = daysBetween(x0, t);
+  if (span < 13) { x0 = keyOf(addDays(parseKey(t), -13)); span = 13; }
+  const X = k => L + daysBetween(x0, k) / span * (W - L - R);
+  const vals = [...ws.map(w => w.kg), plan.target];
+  const lo = Math.floor(Math.min(...vals) - 1); let hi = Math.ceil(Math.max(...vals) + 1); if ((hi - lo) % 2) hi++;
+  const plotB = H - B;
+  const Y = v => T + (hi - v) / (hi - lo) * (plotB - T);
+  const ticks = [lo, (lo + hi) / 2, hi];
+  let s = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="체중 변화 그래프">`;
+  ticks.forEach(v => s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="grid"/><text x="${L - 6}" y="${Y(v) + 4}" class="ax" text-anchor="end">${v}</text>`);
+  // 목표선
+  const ty = Y(plan.target);
+  s += `<line x1="${L}" x2="${W - R}" y1="${ty}" y2="${ty}" class="goal-line"/><text x="${W - R}" y="${ty - 5}" class="ax" text-anchor="end">목표 ${plan.target}kg</text>`;
+  // 체중 선
+  if (ws.length > 1) s += `<polyline class="wline" points="${ws.map(w => `${X(w.date)},${Y(w.kg)}`).join(' ')}"/>`;
+  ws.forEach((w, i) => s += `<circle cx="${X(w.date)}" cy="${Y(w.kg)}" r="4.5" class="wdot"/><circle cx="${X(w.date)}" cy="${Y(w.kg)}" r="16" class="hit" data-w="${i}"/>`);
+  // 운동한 날 줄
+  const sy = plotB + 28;
+  s += `<text x="${L - 6}" y="${sy + 4}" class="ax" text-anchor="end">운동</text><line x1="${L}" x2="${W - R}" y1="${sy}" y2="${sy}" class="grid"/>`;
+  [...new Set(logs.map(l => l.date))].forEach(d => {
+    const n = logs.filter(l => l.date === d).length;
+    s += `<rect x="${X(d) - 4}" y="${sy - 4}" width="8" height="8" rx="2" class="wday"/>${n > 1 ? `<text x="${X(d)}" y="${sy - 9}" class="ax" text-anchor="middle">×${n}</text>` : ''}<rect x="${X(d) - 10}" y="${sy - 12}" width="20" height="24" class="hit" data-d="${d}" data-n="${n}"/>`;
+  });
+  // 날짜 눈금
+  const mid = keyOf(addDays(parseKey(x0), Math.round(span / 2)));
+  [[x0, 'start'], [mid, 'middle'], [t, 'end']].forEach(([k, a]) => s += `<text x="${X(k)}" y="${H - 6}" class="ax" text-anchor="${a}">${k === t ? '오늘' : md(k)}</text>`);
+  s += '</svg>';
+  const last = ws[ws.length - 1], first = ws[0];
+  const diff = last.kg - first.kg;
+  const tip = `${md(last.date)} · ${last.kg}kg${ws.length > 1 ? ` (처음보다 ${diff > 0 ? '+' : ''}${diff.toFixed(1)}kg)` : ''} · 목표까지 ${Math.abs(last.kg - plan.target).toFixed(1)}kg`;
+  const rows = ws.slice().reverse().map(w => `<tr><td>${fmtDate(w.date)}</td><td>${w.kg}kg</td><td>${(n => n ? `${n}회` : '')(logs.filter(l => l.date === w.date).length)}</td></tr>`).join('');
+  return `${s}<p class="tip" id="tip">${tip}</p>
+    <details><summary class="sub">기록 표로 보기</summary><table class="tbl"><tr><th>날짜</th><th>체중</th><th>운동</th></tr>${rows}</table></details>`;
+}
+function bindChart() {
+  const tip = app.querySelector('#tip'); if (!tip) return;
+  const ws = store.get('weights', []), plan = store.get('plan');
+  app.querySelectorAll('.hit').forEach(h => h.onclick = () => {
+    if (h.dataset.w !== undefined) { const w = ws[+h.dataset.w]; tip.textContent = `${md(w.date)} · ${w.kg}kg · 목표까지 ${Math.abs(w.kg - plan.target).toFixed(1)}kg`; }
+    else tip.textContent = `${md(h.dataset.d)} · 운동 ${h.dataset.n}번 (운동한 날 1일로 셈)`;
+  });
+}
+
 /* 1. 내 정보 입력 */
 function setup() {
   const p = store.get('profile') || {};
-  draft = { nextMonth: draft.nextMonth, sex: p.sex || '', age: p.age || '', height: p.height || '', weight: p.weight || '' };
+  draft = { nextMonth: draft.nextMonth, sex: p.sex || '', age: p.age || '', height: p.height || '', weight: draft.nextMonth ? '' : (p.weight || '') };
   app.innerHTML = `
-    <h1>나만의 홈트</h1>
-    <p class="sub">기구 없이 집에서 하는 하루 30분 이하 맨몸운동. 먼저 내 정보를 알려주세요.</p>
+    <h1>${draft.nextMonth ? '다음 달 준비' : '나만의 홈트'}</h1>
+    <p class="sub">${draft.nextMonth ? '지금 몸무게를 다시 재서 넣어주세요.' : '기구 없이 집에서 하는 하루 30분 이하 맨몸운동. 먼저 내 정보를 알려주세요.'}</p>
     <div class="card">
       <label>성별</label>
       <div class="seg"><button class="opt" data-sex="m">남성</button><button class="opt" data-sex="f">여성</button></div>
@@ -298,6 +416,7 @@ function setup() {
       : !(height >= 100 && height <= 230) ? '키를 cm로 입력해 주세요.' : !(weight >= 25 && weight <= 250) ? '몸무게를 kg으로 입력해 주세요.' : '';
     if (err) { app.querySelector('#err').textContent = err; return; }
     store.set('profile', { sex: draft.sex, age, height, weight });
+    setWeight(todayKey(), weight);
     go('result');
   };
 }
@@ -346,109 +465,103 @@ function result() {
   next.onclick = () => { draft.target = +inp.value; draft.goal = goalInfo(p, draft.target).goal; go('freq'); };
 }
 
-/* 3. 주 몇 회 + 시작일 */
+/* 3. 주 몇 회 */
 function freq() {
   const old = store.get('plan');
   draft.freq = draft.freq || old?.freq || 3;
-  draft.start = todayKey();
   app.innerHTML = `
     <h1>운동 계획</h1>
     <div class="card">
       <label style="margin-top:0">일주일에 몇 번 운동할까요?</label>
       <div class="seg">${[2, 3, 4, 5, 6].map(n => `<button class="opt" data-f="${n}">${n}회</button>`).join('')}</div>
-      <label>시작하는 날</label>
-      <input id="start" type="date" value="${draft.start}">
       <p class="sub" id="prev"></p>
     </div>
-    <button class="btn" id="make">한 달 스케줄 만들기</button>`;
+    <button class="btn" id="make">한 달 계획 만들기</button>`;
   const upd = () => {
     app.querySelectorAll('[data-f]').forEach(b => b.classList.toggle('on', +b.dataset.f === draft.freq));
-    const s = parseKey(draft.start);
-    app.querySelector('#prev').innerHTML = `운동하는 요일: <b style="color:var(--text)">${DAY_PATTERN[draft.freq].map(o => WD[addDays(s, o).getDay()]).join(' · ')}</b><br>4주 동안 총 ${draft.freq * 4}번, 하루 30분 이하예요.`;
+    app.querySelector('#prev').innerHTML = `추천 요일: <b style="color:var(--text)">${DAY_PATTERN[draft.freq].map(o => WD[(o + 1) % 7]).join(' · ')}</b><br>
+      4주 동안 총 ${draft.freq * 4}번, 하루 30분 이하예요. 날짜에 묶이지 않고 한 만큼 다음 운동으로 넘어가요.`;
   };
   app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { draft.freq = +b.dataset.f; upd(); });
-  app.querySelector('#start').onchange = e => { if (e.target.value) { draft.start = e.target.value; upd(); } };
   upd();
   app.querySelector('#make').onclick = () => {
     const month = draft.nextMonth ? (old?.month || 1) + 1 : 1;
-    if (!draft.nextMonth) store.set('done', {});
-    store.set('plan', { target: draft.target, goal: draft.goal, freq: draft.freq, start: draft.start, month });
+    if (!draft.nextMonth) store.set('logs', []);
+    store.set('plan', { target: draft.target, goal: draft.goal, freq: draft.freq, start: todayKey(), month, week: 0, idx: 0 });
+    store.set('seen', APP_VERSION);
     draft = {}; go('home');
   };
 }
 
-/* 4. 홈: 오늘의 운동 + 달력 */
+/* 4. 홈 */
 function home() {
-  const plan = store.get('plan'), done = store.get('done', {});
-  const sched = makeSchedule(plan), byKey = Object.fromEntries(sched.map(s => [s.key, s]));
-  const t = todayKey(), dayNo = daysBetween(plan.start, t);
-  const todays = byKey[t];
-  const nextOne = sched.find(s => s.key >= t && !done[s.key]);
-  const finished = dayNo >= 28 || sched.every(s => done[s.key]);
-  const doneCount = sched.filter(s => done[s.key]).length;
-
+  const plan = store.get('plan'), logs = monthLogs(plan), t = todayKey();
+  const doneToday = logs.some(l => l.date === t);
+  let banner = '';
+  if (store.get('seen') !== APP_VERSION) {
+    banner = `<div class="card upd"><div class="phase">새 버전 ${APP_VERSION}</div>
+      <ul class="cl">${CHANGELOG[0].items.map(i => `<li>${i}</li>`).join('')}</ul>
+      <button class="btn small" id="seen">확인</button></div>`;
+  }
   let top;
-  if (finished) {
-    top = `<div class="card"><div class="phase">한 달 완료</div><h2 style="margin-top:6px">수고하셨어요! ${doneCount}/${sched.length}회 완료</h2>
+  if (monthDone(plan)) {
+    top = `<div class="card"><div class="phase">한 달 프로그램 완료</div><h2 style="margin-top:6px">수고하셨어요! ${workoutDays(logs)}일 동안 ${logs.length}회 운동</h2>
       <p class="sub">몸무게를 다시 재고 다음 달을 시작하세요. 4주차 수준에서 이어가요.</p>
       <button class="btn" id="nextMonth">다음 달 시작</button></div>`;
-  } else if (todays && !done[t]) {
-    const steps = buildSession(todays.week, todays.type, todays.k);
-    top = `<div class="card"><div class="phase">오늘의 운동 · ${todays.week + 1}주차 ${WEEKS[todays.week].name}</div>
-      <h2 style="margin-top:6px"><span class="tag t${todays.type}">${TYPES[todays.type]}</span> 약 ${Math.round(estSecs(steps) / 60)}분 · ${steps.length}동작</h2>
-      <button class="btn" data-open="${t}">운동 보기</button></div>`;
-  } else if (dayNo < 0) {
-    top = `<div class="card"><div class="phase">곧 시작해요</div><h2 style="margin-top:6px">${fmtDate(plan.start)}부터</h2></div>`;
   } else {
-    top = `<div class="card"><div class="phase">${todays ? '오늘 운동 완료!' : '오늘은 쉬는 날'}</div>
-      <h2 style="margin-top:6px">${nextOne ? `다음 운동: ${fmtDate(nextOne.key)}` : '이번 달 운동을 모두 했어요'}</h2>
-      ${nextOne ? `<button class="btn ghost small" data-open="${nextOne.key}">미리 보기</button>` : ''}</div>`;
+    const s = nextSession(plan), steps = buildSession(s.level, s.type, s.k);
+    top = `<div class="card"><div class="phase">다음 운동 · ${s.week + 1}주차 ${s.no}/${plan.freq}번째 · ${WEEKS[s.level].name}</div>
+      <h2 style="margin-top:6px"><span class="tag t${s.type}">${TYPES[s.type]}</span> 약 ${Math.round(estSecs(steps) / 60)}분 · ${steps.length}동작</h2>
+      ${doneToday ? '<p class="sub">오늘 이미 운동했어요. 더 해도 오늘은 운동한 날 하루로 기록돼요.</p>' : ''}
+      <button class="btn" id="open">운동 보기</button>
+      ${plan.week > 0 && plan.month === 1 ? `<button class="btn ghost small" id="redo">힘들면: ${plan.week}주차 한 번 더 하기</button>` : ''}</div>`;
   }
-
-  const start = parseKey(plan.start);
-  let cal = Array.from({ length: 7 }, (_, i) => `<div class="wd">${WD[addDays(start, i).getDay()]}</div>`).join('');
+  let weeks = '';
   for (let w = 0; w < 4; w++) {
-    cal += `<div class="weeklbl">${w + 1}주차 · ${WEEKS[plan.month > 1 ? 3 : w].name}</div>`;
-    for (let d = 0; d < 7; d++) {
-      const date = addDays(start, w * 7 + d), k = keyOf(date), s = byKey[k];
-      cal += `<div class="day ${s ? 'w' : ''} ${k === t ? 'today' : ''} ${done[k] ? 'done' : ''}" ${s ? `data-open="${k}"` : ''}>
-        <span>${date.getMonth() + 1}/${date.getDate()}</span>
-        ${s ? (done[k] ? '<span class="chk">✓</span>' : `<span class="tag t${s.type}">${s.type}</span>`) : '<span></span>'}</div>`;
-    }
+    const c = w < plan.week ? plan.freq : w === plan.week ? plan.idx : 0;
+    const extra = logs.filter(l => l.week === w).length - c;
+    weeks += `<div class="wk ${w === plan.week ? 'cur' : ''}"><span>${w + 1}주차 · ${WEEKS[plan.month > 1 ? 3 : w].name}</span>
+      <span class="dots">${Array.from({ length: plan.freq }, (_, i) => `<i class="${i < c ? 'on' : ''}"></i>`).join('')}</span>
+      ${extra > 0 ? `<span class="sub">반복 ${extra}회</span>` : ''}</div>`;
   }
   app.innerHTML = `
     <div class="topbar"><h1>${plan.month > 1 ? plan.month + '번째 달' : '나의 한 달'}</h1><button class="iconbtn" id="me">내 정보</button></div>
-    <p class="sub">${doneCount}/${sched.length}회 완료 · 주 ${plan.freq}회</p>
-    ${top}
-    <div class="card"><div class="cal">${cal}</div>
-      <p class="sub" style="margin-bottom:0"><span class="tag tA">A</span> ${TYPES.A} &nbsp;<span class="tag tB">B</span> ${TYPES.B} &nbsp;<span class="tag tC">C</span> ${TYPES.C}</p></div>`;
-  app.querySelectorAll('[data-open]').forEach(el => el.onclick = () => { selDay = el.dataset.open; go('day'); });
-  app.querySelector('#me').onclick = () => go('me');
-  const nm = app.querySelector('#nextMonth');
-  if (nm) nm.onclick = () => { draft = { nextMonth: true }; go('setup'); };
+    <p class="sub">운동한 날 ${workoutDays(logs)}일 · 완료 ${logs.length}회 · 주 ${plan.freq}회 목표</p>
+    ${banner}${top}
+    <div class="card">${weeks}</div>
+    <div class="card"><div class="topbar"><h2 style="margin:0">체중과 운동 기록</h2><button class="iconbtn" id="wt">체중 기록</button></div>
+      ${weightChart()}</div>`;
+  bindChart();
+  const on = (id, fn) => { const b = app.querySelector(id); if (b) b.onclick = fn; };
+  on('#seen', () => { store.set('seen', APP_VERSION); render(); });
+  on('#open', () => go('day'));
+  on('#me', () => go('me'));
+  on('#wt', () => go('weight'));
+  on('#nextMonth', () => { draft = { nextMonth: true }; go('setup'); });
+  on('#redo', () => {
+    if (confirm(`${plan.week}주차를 한 번 더 할까요? 지금까지 기록은 그대로 남아요.`)) { plan.week--; plan.idx = 0; store.set('plan', plan); render(); }
+  });
 }
 
-/* 5. 하루 운동 미리보기 */
+/* 5. 다음 운동 미리보기 */
 function day() {
-  const plan = store.get('plan'), done = store.get('done', {});
-  const s = makeSchedule(plan).find(x => x.key === selDay);
-  const steps = buildSession(s.week, s.type, s.k);
+  const plan = store.get('plan');
+  const s = nextSession(plan), steps = buildSession(s.level, s.type, s.k);
   let lastPhase = '', items = '';
   steps.forEach(st => {
     if (st.phase !== lastPhase) { items += `<li class="phase" style="padding-top:16px">${st.phase}</li>`; lastPhase = st.phase; }
     items += `<li>${pic(st.id)}<div><div class="nm">${EX[st.id].n}</div><div class="sub">${goalTxt(st)}${st.limit ? ` · 제한 ${st.limit}초` : ''}</div></div></li>`;
   });
   app.innerHTML = `
-    <div class="topbar"><button class="iconbtn" id="back">← 달력</button><span class="sub">${fmtDate(s.key)}</span></div>
-    <h1 style="margin-top:16px"><span class="tag t${s.type}" style="font-size:14px">${TYPES[s.type]}</span> ${s.week + 1}주차</h1>
-    <p class="sub">약 ${Math.round(estSecs(steps) / 60)}분 · 운동 ${steps.length}개 · 휴식 ${WEEKS[s.week].rest}초
-      ${done[s.key] ? `<br><span class="chk">✓ 완료함 (${done[s.key].ok}/${done[s.key].total})</span>` : ''}</p>
-    <button class="btn" id="go">${done[s.key] ? '다시 하기' : '운동 시작'}</button>
+    <div class="topbar"><button class="iconbtn" id="back">← 홈</button><span class="sub">${s.week + 1}주차 ${s.no}/${plan.freq}번째</span></div>
+    <h1 style="margin-top:16px"><span class="tag t${s.type}" style="font-size:14px">${TYPES[s.type]}</span> ${WEEKS[s.level].name}</h1>
+    <p class="sub">약 ${Math.round(estSecs(steps) / 60)}분 · 운동 ${steps.length}개 · 휴식 ${WEEKS[s.level].rest}초</p>
+    <button class="btn" id="go">운동 시작</button>
     <div class="card"><ul class="list">${items}</ul></div>`;
   app.querySelector('#back').onclick = () => go('home');
   app.querySelector('#go').onclick = () => {
     beep(660, 60);
-    P = { key: s.key, steps, i: 0, phase: 'ready', endAt: Date.now() + 5000, total: 5, paused: null, ok: 0, startedAt: Date.now(), lastBeep: null };
+    P = { sess: s, steps, i: 0, phase: 'ready', endAt: Date.now() + 5000, total: 5, paused: null, ok: 0, startedAt: Date.now(), lastBeep: null };
     keepAwake(true); go('player');
   };
 }
@@ -472,14 +585,13 @@ function advance(success) {
   startPhase('work', curSecs()); beep(990, 200); buzz(150); render();
 }
 function finishWorkout() {
-  const done = store.get('done', {});
-  done[P.key] = { ok: P.ok, total: P.steps.length, secs: Math.round((Date.now() - P.startedAt) / 1000) };
-  store.set('done', done);
+  P.result = { date: todayKey(), type: P.sess.type, ok: P.ok, total: P.steps.length, secs: Math.round((Date.now() - P.startedAt) / 1000) };
+  completeSession(P.result);
   keepAwake(false); go('finish');
 }
 
 function player() {
-  const st = P.steps[P.i], e = EX[st.id];
+  const st = P.steps[P.i];
   const showing = P.phase === 'rest' ? P.steps[P.i + 1] : st;
   const se = EX[showing.id];
   const label = P.phase === 'ready' ? '곧 시작해요' : P.phase === 'rest' ? '휴식 · 다음 운동' : st.phase;
@@ -510,10 +622,7 @@ function player() {
     tm.classList.toggle('low', s <= 3);
     rg.style.width = `${(left / P.total) * 100}%`;
     if (P.paused == null && s <= 3 && s > 0 && P.lastBeep !== s) { P.lastBeep = s; beep(700, 90); }
-    if (P.paused == null && left <= 0) {
-      // 시간 끝: 횟수형은 '미완료', 시간형은 '완료'
-      advance(P.phase === 'work' ? !st.reps : true);
-    }
+    if (P.paused == null && left <= 0) advance(P.phase === 'work' ? !st.reps : true); // 시간 끝: 횟수형은 미완료, 시간형은 완료
   };
   tick(); tickId = setInterval(tick, 200);
   app.querySelector('#pause').onclick = () => {
@@ -526,52 +635,94 @@ function player() {
   on('#skip', () => advance(P.phase === 'work' ? false : true));
   on('#plus', () => { if (P.paused != null) P.paused += 10; else P.endAt += 10000; P.total += 10; });
   on('#quit', () => {
-    if (confirm('운동을 그만할까요? 오늘 기록은 저장되지 않아요.')) { P = null; keepAwake(false); go('home'); }
+    if (confirm('운동을 그만할까요? 이번 운동은 기록되지 않아요.')) { P = null; keepAwake(false); go('home'); }
   });
 }
 
 /* 7. 끝 */
 function finish() {
-  const r = store.get('done', {})[P.key];
-  const m = Math.floor(r.secs / 60), s = r.secs % 60;
+  const r = P.result, m = Math.floor(r.secs / 60), s = r.secs % 60;
+  const sameDay = monthLogs().filter(l => l.date === r.date).length;
   P = null;
   app.innerHTML = `
-    <div class="center" style="padding-top:40px">
+    <div class="center" style="padding-top:30px">
       <div style="font-size:72px">🎉</div>
-      <h1>오늘 운동 끝!</h1>
+      <h1>운동 끝!</h1>
       <div class="card stat" style="text-align:left">
         <div><span class="sub">운동 시간</span><b>${m}분 ${s}초</b></div>
         <div><span class="sub">완료한 동작</span><b>${r.ok} / ${r.total}</b></div>
       </div>
-      <p class="sub">${r.ok === r.total ? '모든 동작을 해냈어요. 대단해요!' : '시간 안에 못 채운 동작도 괜찮아요. 하다 보면 늘어요.'}</p>
-      <button class="btn" id="home">달력으로</button>
-    </div>`;
+      <p class="sub">${r.ok === r.total ? '모든 동작을 해냈어요. 대단해요!' : '시간 안에 못 채운 동작도 괜찮아요. 하다 보면 늘어요.'}
+      ${sameDay > 1 ? `<br>오늘 ${sameDay}번째 운동이에요. 운동한 날은 하루로 기록돼요.` : ''}</p>
+    </div>
+    <div class="card"><label style="margin-top:0">오늘 체중도 기록할까요? (선택)</label>
+      <div class="row"><input id="kg" type="number" inputmode="decimal" placeholder="kg"><button class="btn small" id="save" style="margin-top:0;flex:0 0 90px">저장</button></div>
+      <p class="sub" id="msg"></p></div>
+    <button class="btn" id="home">홈으로</button>`;
+  app.querySelector('#save').onclick = () => {
+    const kg = +app.querySelector('#kg').value;
+    if (!(kg >= 25 && kg <= 250)) { app.querySelector('#msg').textContent = '몸무게를 kg으로 입력해 주세요.'; return; }
+    setWeight(todayKey(), kg); app.querySelector('#msg').textContent = '저장했어요.';
+  };
   app.querySelector('#home').onclick = () => go('home');
 }
 
-/* 내 정보 */
+/* 체중 기록 */
+function weight() {
+  const ws = store.get('weights', []);
+  app.innerHTML = `
+    <div class="topbar"><button class="iconbtn" id="back">← 홈</button></div>
+    <h1 style="margin-top:16px">체중 기록</h1>
+    <p class="sub">잰 날만 기록하면 돼요. 같은 날 다시 넣으면 바뀌어요.</p>
+    <div class="card">
+      <div class="row">
+        <div><label style="margin-top:0">날짜</label><input id="date" type="date" value="${todayKey()}" max="${todayKey()}"></div>
+        <div><label style="margin-top:0">체중 (kg)</label><input id="kg" type="number" inputmode="decimal" placeholder="${ws.length ? ws[ws.length - 1].kg : 70}"></div>
+      </div>
+      <p class="warn sub" id="err"></p>
+      <button class="btn" id="save">저장</button>
+    </div>
+    <div class="card"><ul class="list">${ws.slice().reverse().map(w => `<li><div style="flex:1"><div class="nm">${w.kg}kg</div><div class="sub">${fmtDate(w.date)}</div></div>
+      <button class="iconbtn" data-del="${w.date}">삭제</button></li>`).join('') || '<li class="sub">아직 기록이 없어요.</li>'}</ul></div>`;
+  app.querySelector('#back').onclick = () => go('home');
+  app.querySelector('#save').onclick = () => {
+    const d = app.querySelector('#date').value, kg = +app.querySelector('#kg').value;
+    if (!d || d > todayKey()) { app.querySelector('#err').textContent = '날짜를 확인해 주세요.'; return; }
+    if (!(kg >= 25 && kg <= 250)) { app.querySelector('#err').textContent = '몸무게를 kg으로 입력해 주세요.'; return; }
+    setWeight(d, kg); go('home');
+  };
+  app.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+    const rest = store.get('weights', []).filter(w => w.date !== b.dataset.del);
+    if (!rest.length) return; // 하나는 남겨두기
+    store.set('weights', rest);
+    const p = store.get('profile'); p.weight = rest[rest.length - 1].kg; store.set('profile', p);
+    render();
+  });
+}
+
+/* 내 정보 + 버전 */
 function me() {
   const p = store.get('profile'), plan = store.get('plan');
   const g = goalInfo(p, plan.target);
   app.innerHTML = `
-    <div class="topbar"><button class="iconbtn" id="back">← 달력</button></div>
+    <div class="topbar"><button class="iconbtn" id="back">← 홈</button></div>
     <h1 style="margin-top:16px">내 정보</h1>
-    <p class="sub">${p.sex === 'm' ? '남성' : '여성'} · ${p.age}세 · ${p.height}cm · ${p.weight}kg</p>
+    <p class="sub">${p.sex === 'm' ? '남성' : '여성'} · ${p.age}세 · ${p.height}cm · 최근 체중 ${p.weight}kg</p>
     ${bodyCard(p)}
     <div class="card"><div class="sub">목표</div><b style="font-size:20px">${plan.target}kg (${g.text})</b>
       <p class="sub">하루 권장 섭취 ${g.kcal.toLocaleString()} kcal${g.weeks ? ` · 약 ${g.weeks}주 예상` : ''}</p></div>
-    <button class="btn ghost" id="weight">몸무게 다시 입력</button>
-    <button class="btn ghost" id="reset">처음부터 다시 설정 (기록 삭제)</button>`;
+    <button class="btn ghost" id="wt">체중 기록</button>
+    <div class="card"><div class="topbar"><h2 style="margin:0">앱 버전</h2><b>${APP_VERSION}</b></div>
+      ${CHANGELOG.map(c => `<div class="phase" style="margin-top:14px">${c.v} · ${c.date}</div><ul class="cl">${c.items.map(i => `<li>${i}</li>`).join('')}</ul>`).join('')}</div>
+    <button class="btn ghost" id="reset">처음부터 다시 설정 (기록 모두 삭제)</button>`;
   app.querySelector('#back').onclick = () => go('home');
-  app.querySelector('#weight').onclick = () => {
-    const w = prompt('지금 몸무게 (kg)', p.weight);
-    if (w && +w >= 25 && +w <= 250) { p.weight = +w; store.set('profile', p); render(); }
-  };
+  app.querySelector('#wt').onclick = () => go('weight');
   app.querySelector('#reset').onclick = () => {
-    if (confirm('모든 정보와 운동 기록을 지우고 처음부터 시작할까요?')) { store.del('plan'); store.del('done'); draft = {}; go('setup'); }
+    if (confirm('모든 정보와 운동·체중 기록을 지우고 처음부터 시작할까요?')) { ['plan', 'logs', 'weights'].forEach(k => store.del(k)); draft = {}; go('setup'); }
   };
 }
 
+migrate();
 render();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
